@@ -349,42 +349,97 @@ STORIES = [
         "color": (120, 48, 88),
         "headline": "Bitcoin tumbles 8-14% on quantum security alert",
         "lines": [
-            "Dow ends 7-day win streak; crude oil falls ~3% overnight.",
-            "Asian stocks post modest gains despite crypto-led risk-off move.",
+            "BTC -8-14%: quantum/encryption security alert triggers selloff.",
+            "DOW: ended 7-day win streak  |  WTI crude: -3% overnight.",
+            "ASIA: stocks posted modest gains despite crypto-led risk-off.",
         ],
     },
+]
+
+STATS = [
+    {"value": "10+", "caption": "killed in Kyiv overnight"},
+    {"value": "150+", "caption": "vessels attacked in 2026"},
+    {"value": "500", "caption": "troops to Gaza in 60 days"},
+    {"value": "8-14%", "caption": "Bitcoin drop overnight"},
 ]
 
 
 def draw_story(canvas: Canvas, story: dict, x: int, y: int, w: int, h: int):
     tag_color = story["color"]
-    # panel
     canvas.fill_rect(x, y, w, h, (250, 248, 242))
     canvas.rect_outline(x, y, w, h, (70, 70, 70), 2)
     canvas.fill_rect(x, y, w, 28, tag_color)
     canvas.draw_text(story["tag"], x + 10, y + 7, (255, 255, 255), scale=2, spacing=1)
 
-    # icon
     icon_size = 44
-    draw_icon(canvas, story["icon"], x + w - icon_size - 10, y + 36, icon_size, tag_color)
+    icon_x = x + w - icon_size - 10
+    icon_y = y + 36
+    draw_icon(canvas, story["icon"], icon_x, icon_y, icon_size, tag_color)
 
-    # headline
+    # Reserve top-right icon zone: text must not enter it.
     headline_x = x + 12
     headline_y = y + 38
-    max_head_chars = 44
-    head_lines = wrap_text(story["headline"], max_head_chars)[:2]
+    text_right_limit = icon_x - 12
+    max_head_px = text_right_limit - headline_x
+    head_scale = 2
+    max_head_chars = max(10, max_head_px // ((5 * head_scale) + 1))
+    head_lines = wrap_text(story["headline"], max_head_chars)
+    # If wrapping still too tall near icon, shrink scale.
+    if len(head_lines) > 3:
+        head_scale = 1
+        max_head_chars = max(10, max_head_px // ((5 * head_scale) + 1))
+        head_lines = wrap_text(story["headline"], max_head_chars)
+    head_lines = head_lines[:3]
+    head_line_h = 7 * head_scale + 4
     for i, hl in enumerate(head_lines):
-        canvas.draw_text(hl, headline_x, headline_y + i * 18, (20, 20, 20), scale=2, spacing=1)
+        canvas.draw_text(hl, headline_x, headline_y + i * head_line_h, (20, 20, 20), scale=head_scale, spacing=1)
 
-    # body
-    body_y = headline_y + len(head_lines) * 18 + 10
-    max_body_chars = 72
+    body_y = headline_y + len(head_lines) * head_line_h + 6
+    # Keep body clear of icon while beside it.
+    icon_bottom = icon_y + icon_size + 6
+    full_body_chars = max(10, (w - 24) // 6)
+    narrow_body_chars = max(10, (text_right_limit - headline_x) // 6)
     line_y = body_y
     for ln in story["lines"]:
-        for wrapped in wrap_text(ln, max_body_chars)[:2]:
-            if line_y <= y + h - 18:
-                canvas.draw_text(wrapped, x + 12, line_y, (40, 40, 40), scale=1, spacing=1)
-                line_y += 12
+        for wrapped in wrap_text(ln, full_body_chars):
+            if line_y <= y + h - 14:
+                use_narrow = line_y < icon_bottom
+                chars = narrow_body_chars if use_narrow else full_body_chars
+                # Rewrap if this specific line is beside icon and too wide.
+                for seg in wrap_text(wrapped, chars):
+                    if line_y <= y + h - 14:
+                        canvas.draw_text(seg, x + 12, line_y, (40, 40, 40), scale=1, spacing=1)
+                        line_y += 12
+
+
+def draw_stats_strip(canvas: Canvas, x: int, y: int, w: int, h: int):
+    canvas.fill_rect(x, y, w, h, (232, 228, 218))
+    canvas.rect_outline(x, y, w, h, (70, 70, 70), 2)
+    canvas.fill_rect(x, y, w, 30, (24, 32, 48))
+    canvas.draw_text("THE DAY IN NUMBERS", x + 12, y + 8, (245, 245, 240), scale=2, spacing=1)
+
+    gap = 12
+    box_w = (w - 24 - gap * 3) // 4
+    box_h = h - 46
+    box_y = y + 38
+    for i, stat in enumerate(STATS):
+        bx = x + 12 + i * (box_w + gap)
+        canvas.fill_rect(bx, box_y, box_w, box_h, (250, 248, 242))
+        canvas.rect_outline(bx, box_y, box_w, box_h, (120, 120, 120), 1)
+        val = stat["value"]
+        cap = stat["caption"]
+        v_scale = 3 if len(val) <= 4 else 2
+        v_spacing = 0 if v_scale >= 3 else 1
+        vw = canvas.text_width(val, scale=v_scale, spacing=v_spacing)
+        vx = bx + max(8, (box_w - vw) // 2)
+        canvas.draw_text(val, vx, box_y + 10, (150, 30, 30), scale=v_scale, spacing=v_spacing)
+        cap_lines = wrap_text(cap, max(8, (box_w - 16) // 6))[:2]
+        cy = box_y + 44
+        for cl in cap_lines:
+            cw = canvas.text_width(cl, scale=1, spacing=1)
+            cx = bx + max(8, (box_w - cw) // 2)
+            canvas.draw_text(cl, cx, cy, (35, 35, 35), scale=1, spacing=1)
+            cy += 12
 
 
 def render() -> bytes:
@@ -401,30 +456,36 @@ def render() -> bytes:
     canvas.hline(0, WIDTH - 1, 126, (40, 40, 40))
     canvas.hline(0, WIDTH - 1, 127, (40, 40, 40))
 
-    # Layout: 2 columns, 4 rows top? 7 stories -> 3+2+2 grid
+    # Layout: 7 stories + stats strip + footer, filling page height.
     margin = 20
-    gap = 14
-    top = 142
+    gap = 12
+    top = 140
     col_w = (WIDTH - margin * 2 - gap) // 2
-    # row heights chosen to avoid overlap
-    row_h = [170, 170, 170, 170]  # 4 rows, use 7 slots
+    stats_h = 118
+    footer_top = HEIGHT - 52
+    stats_gap = 24
+    stats_y = footer_top - stats_h - stats_gap
+    available = stats_y - top - gap * 3
+    story_h = available // 4
     positions = [
-        (margin, top, col_w, row_h[0]),
-        (margin + col_w + gap, top, col_w, row_h[0]),
-        (margin, top + row_h[0] + gap, col_w, row_h[1]),
-        (margin + col_w + gap, top + row_h[0] + gap, col_w, row_h[1]),
-        (margin, top + (row_h[0] + gap) * 2, col_w, row_h[2]),
-        (margin + col_w + gap, top + (row_h[0] + gap) * 2, col_w, row_h[2]),
-        (margin, top + (row_h[0] + gap) * 3, WIDTH - margin * 2, row_h[3]),
+        (margin, top, col_w, story_h),
+        (margin + col_w + gap, top, col_w, story_h),
+        (margin, top + (story_h + gap), col_w, story_h),
+        (margin + col_w + gap, top + (story_h + gap), col_w, story_h),
+        (margin, top + (story_h + gap) * 2, col_w, story_h),
+        (margin + col_w + gap, top + (story_h + gap) * 2, col_w, story_h),
+        (margin, top + (story_h + gap) * 3, WIDTH - margin * 2, story_h),
     ]
 
     for story, (x, y, w, h) in zip(STORIES, positions):
         draw_story(canvas, story, x, y, w, h)
 
-    # Footer
-    footer_y = HEIGHT - 34
-    canvas.fill_rect(0, footer_y - 6, WIDTH, 40, (24, 32, 48))
-    canvas.draw_text("Sources: live reporting & verified briefs | Fixed data | Stdlib PNG", 24, footer_y + 4, (220, 220, 215), scale=1, spacing=1)
+    draw_stats_strip(canvas, margin, stats_y, WIDTH - margin * 2, stats_h)
+
+    canvas.hline(0, WIDTH - 1, footer_top, (90, 90, 90))
+    canvas.draw_text("Friday 4 December 2026 - World Front", 24, footer_top + 6, (45, 45, 45), scale=1, spacing=1)
+    canvas.fill_rect(0, footer_top + 20, WIDTH, 32, (24, 32, 48))
+    canvas.draw_text("Sources: live reporting & verified briefs | Fixed data | Stdlib PNG", 24, footer_top + 30, (220, 220, 215), scale=1, spacing=1)
 
     return encode_png(canvas.width, canvas.height, canvas.pixels)
 
